@@ -177,6 +177,16 @@ The agent runs the full pipeline: fetches the blob, parses it, calls Claude Haik
 
 The agent lists all blobs first, then processes each one.
 
+#### Find by topic and process (compound query)
+
+```
+"Help me find all ACBM related files and process them"
+"Find all payment-related documents and run the pipeline"
+"Look for anything about authentication and process it"
+```
+
+The agent scans every blob's content for the keyword (`find_blobs_by_keyword`), then calls `process_blob` on each match. This works even if no documents have been processed yet.
+
 ---
 
 #### Ask questions about a document's content
@@ -223,17 +233,22 @@ Every `/query` response has two fields:
 }
 ```
 
-- **`reply`** — Claude's answer in plain text (may include markdown formatting)
+- **`reply`** — Claude's answer in plain readable text
 - **`tool_calls_made`** — the sequence of tools Claude used to arrive at the answer; useful for debugging or understanding what data was accessed
 
-The agent has four tools:
+The agent has five tools:
 
 | Tool | Saves to output file? | Purpose |
 |---|---|---|
 | `list_available_blobs` | No | Lists all blob filenames in Azure |
+| `find_blobs_by_keyword` | No | Scans all blob content in Azure for a keyword, returns matching filenames |
 | `process_blob` | **Yes** | Full pipeline: parse + enrich + save |
 | `get_processed_document` | No | Read-only fetch to answer a question |
-| `search_by_keyword` | No | Keyword search across saved documents |
+| `search_by_keyword` | No | Keyword search across already-saved documents |
+
+`find_blobs_by_keyword` vs `search_by_keyword`:
+- Use `find_blobs_by_keyword` in queries like "find all X files and process" — scans raw Azure blobs directly, works even before anything is processed
+- Use `search_by_keyword` implicitly when asking questions — faster, searches only the local output file
 
 ---
 

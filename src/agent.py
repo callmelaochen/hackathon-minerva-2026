@@ -12,11 +12,38 @@ _client = anthropic.Anthropic()
 _AGENT_MODEL = os.getenv("AGENT_MODEL", "claude-sonnet-4-6")
 _OUTPUT_PATH = Path(os.getenv("OUTPUT_FILE_PATH", "output/processed_documents.json"))
 
+_SYSTEM = (
+    "You are a helpful data pipeline assistant for the Minerva documentation service. "
+    "Always respond in clean plain text. "
+    "Use a dash (-) for list items. "
+    "Separate sections with a blank line. "
+    "Do not use markdown syntax such as **, ##, |---|, or backticks."
+)
+
 TOOLS = [
     {
         "name": "list_available_blobs",
         "description": "List all blob filenames available in Azure storage.",
         "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "find_blobs_by_keyword",
+        "description": (
+            "Scan all blobs in Azure storage and return the names of those whose content "
+            "contains the given keyword. Use this when the user wants to find documents "
+            "matching a topic before deciding whether to process them. "
+            "More reliable than search_by_keyword for unprocessed files."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "keyword": {
+                    "type": "string",
+                    "description": "Keyword to search for inside blob content",
+                }
+            },
+            "required": ["keyword"],
+        },
     },
     {
         "name": "process_blob",
@@ -57,7 +84,8 @@ TOOLS = [
         "name": "search_by_keyword",
         "description": (
             "Search already-processed documents in the output file by keyword. "
-            "Matches against title, labels, doc_type, and summary."
+            "Matches against title, labels, doc_type, and summary. "
+            "Only covers documents that have already been processed and saved."
         ),
         "input_schema": {
             "type": "object",
@@ -73,6 +101,18 @@ TOOLS = [
 def _execute_tool(name: str, inputs: dict) -> str:
     if name == "list_available_blobs":
         return json.dumps(blob_client.list_blobs())
+
+    if name == "find_blobs_by_keyword":
+        keyword = inputs["keyword"].lower()
+        matches = []
+        for blob_name in blob_client.list_blobs():
+            try:
+                raw = blob_client.download_blob(blob_name)
+                if keyword in json.dumps(raw).lower():
+                    matches.append(blob_name)
+            except Exception:
+                pass
+        return json.dumps({"matching_blobs": matches, "count": len(matches)})
 
     if name == "process_blob":
         docs = run_pipeline(blob_names=[inputs["blob_name"]], enrich=True)
@@ -109,6 +149,7 @@ def run_agent(question: str) -> dict:
         response = _client.messages.create(
             model=_AGENT_MODEL,
             max_tokens=2048,
+            system=_SYSTEM,
             tools=TOOLS,
             messages=messages,
         )
