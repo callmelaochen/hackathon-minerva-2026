@@ -1,12 +1,11 @@
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel
 
 
 class ProcessedDocument(BaseModel):
     doc_id: str
-    source_type: Literal["confluence", "jira", "gdocs"]
+    source_type: str  # "confluence", "jira", "gdocs", "unknown", or future types
     space_or_project: str
     title: str
     content_text: str
